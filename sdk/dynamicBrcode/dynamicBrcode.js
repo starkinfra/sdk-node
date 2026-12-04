@@ -307,7 +307,7 @@ exports.verify = async function ({uuid, signature, user} = {}) {
      * 
      * Parameters (required):
      * @param uuid [string]: unique UUID of the DynamicBrcode, passed as a path variable in the DynamicBrcode Read request. ex: '4e2eab725ddd495f9c98ffd97440702d'
-     * @param signature [string]: base-64 digital signature received at response header 'Digital-Signature'
+     * @param signature [string]: base-64 digital signature received at response header 'digital-signature'
      *
      * Parameters (optional):
      * @param user [Organization/Project object]: Organization or Project object. Not necessary if starkinfra.user was set before function call

@@ -7,7 +7,7 @@ class Webhook extends Resource {
      *
      * Webhook subscription object
      *
-     * @description A Webhook subscribes a URL to notification events. Events are POSTed with a Digital-Signature
+     * @description A Webhook subscribes a URL to notification events. Events are POSTed with a digital-signature
      * header you can verify with the Stark Infra public key. If your endpoint does not answer 200, delivery is
      * retried up to 3 times (after 5, 30 and 120 minutes); registered webhooks only cover the API version in use
      * when subscribed. Because delivery is not guaranteed, run a periodic job that lists events with
