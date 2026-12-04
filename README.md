@@ -1708,7 +1708,7 @@ app.post('/', async (req, res) => {
     try {
         let reversal = await starkinfra.pixRequest.parse({
             content: req.body.toString(),
-            signature: req.headers['Digital-Signature']
+            signature: req.headers['digital-signature']
         });
         res.end()
     }
@@ -1821,7 +1821,7 @@ app.post('/', async (req, res) => {
     try {
         let reversal = await starkinfra.pixReversal.parse({
             content: req.body.toString(),
-            signature: req.headers['Digital-Signature']
+            signature: req.headers['digital-signature']
         });
         res.end()
     }
@@ -2611,7 +2611,7 @@ const port = 3000
 app.get('/', async (req, res) => {
     let uuid = await starkinfra.dynamicBrcode.verify({
         uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-        signature: req.headers["Digital-Signature"],
+        signature: req.headers['digital-signature'],
     });
 })
 app.listen(port, () => console.log(`Example app listening at http://localhost:${port}`));
@@ -2638,7 +2638,7 @@ app.get('/', async (req, res) => {
     try {
         let uuid = await starkinfra.dynamicBrcode.verify({
             uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-            signature: req.headers["Digital-Signature"],
+            signature: req.headers['digital-signature'],
         });
 
         invoice = await get_my_invoice(uuid) // you should implement this method to get the information of the BR code from its uuid
@@ -2692,7 +2692,7 @@ app.get('/', async (req, res) => {
     try {
         let uuid = await starkinfra.dynamicBrcode.verify({
             uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-            signature: req.headers["Digital-Signature"],
+            signature: req.headers['digital-signature'],
         });
 
         invoice = await get_my_invoice(uuid) // you should implement this method to get the information of the BR code from its uuid
