@@ -1708,7 +1708,7 @@ app.post('/', async (req, res) => {
     try {
         let reversal = await starkinfra.pixRequest.parse({
             content: req.body.toString(),
-            signature: req.headers['Digital-Signature']
+            signature: req.headers['digital-signature']
         });
         res.end()
     }
@@ -1821,7 +1821,7 @@ app.post('/', async (req, res) => {
     try {
         let reversal = await starkinfra.pixReversal.parse({
             content: req.body.toString(),
-            signature: req.headers['Digital-Signature']
+            signature: req.headers['digital-signature']
         });
         res.end()
     }
@@ -2611,7 +2611,7 @@ const port = 3000
 app.get('/', async (req, res) => {
     let uuid = await starkinfra.dynamicBrcode.verify({
         uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-        signature: req.headers["Digital-Signature"],
+        signature: req.headers['digital-signature'],
     });
 })
 app.listen(port, () => console.log(`Example app listening at http://localhost:${port}`));
@@ -2638,7 +2638,7 @@ app.get('/', async (req, res) => {
     try {
         let uuid = await starkinfra.dynamicBrcode.verify({
             uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-            signature: req.headers["Digital-Signature"],
+            signature: req.headers['digital-signature'],
         });
 
         invoice = await get_my_invoice(uuid) // you should implement this method to get the information of the BR code from its uuid
@@ -2692,7 +2692,7 @@ app.get('/', async (req, res) => {
     try {
         let uuid = await starkinfra.dynamicBrcode.verify({
             uuid: getUuid(req.url), // you should implement this method to extract the uuid from the request's URL
-            signature: req.headers["Digital-Signature"],
+            signature: req.headers['digital-signature'],
         });
 
         invoice = await get_my_invoice(uuid) // you should implement this method to get the information of the BR code from its uuid
@@ -4757,6 +4757,13 @@ const starkinfra = require('starkinfra');
 It's easy to process events delivered to your Webhook endpoint. Remember to pass the
 signature header so the SDK can make sure it was really StarkInfra that sent you
 the event.
+
+In the HTTP/2 protocol, header names always arrive in lowercase
+(RFC 9113 §8.2.1). Therefore, the signature header appears as
+`digital-signature` instead of `Digital-Signature`. When looking it up, do not
+distinguish between uppercase and lowercase letters, as in the example below;
+otherwise, your endpoint may reject valid events for considering the signature
+missing.
 
 ```javascript
 const starkinfra = require('starkinfra');
