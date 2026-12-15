@@ -1,4 +1,4 @@
-exports.version = '0.22.0';
+exports.version = '0.23.0';
 
 exports.apiVersion = 'v2';
 exports.timeout = 2000;
