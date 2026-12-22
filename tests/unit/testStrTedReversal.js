@@ -151,6 +151,8 @@ describe('TestStrTedReversalCreate', function () {
             await assert.rejects(strTedReversal.create([entity], {user: user}), error => {
                 assert.ok(!(error instanceof starkcoreError.InputErrors));
                 assert.notStrictEqual(error.status, 400);
+                assert.strictEqual(error.isAxiosError, true);
+                assert.strictEqual(error.response === undefined ? undefined : error.response.status, failure.status);
                 return true;
             });
         }
@@ -206,6 +208,8 @@ describe('TestStrTedReversalRead', function () {
             await assert.rejects(strTedReversal.get('6280549418565632', {user: user}), error => {
                 assert.ok(!(error instanceof starkcoreError.InputErrors));
                 assert.notStrictEqual(error.status, 400);
+                assert.strictEqual(error.isAxiosError, true);
+                assert.strictEqual(error.response === undefined ? undefined : error.response.status, failure.status);
                 return true;
             });
         }
@@ -237,6 +241,7 @@ describe('TestStrTedReversalLog', function () {
         fakeApi([{data: body}]);
         let log = await strTedReversal.log.get('5718398139318272', {user: user});
         assert.strictEqual(requests[0].url, resourceUrl + '/log/5718398139318272');
+        assert.strictEqual(log.id, body.log.id);
         assertSigned(user, requests[0]);
         assert.deepStrictEqual(log.reversal, body.log.reversal);
         assert.strictEqual(log.reversal.externalId, 'my-reversal-1');
