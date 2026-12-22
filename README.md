@@ -76,6 +76,7 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrBacenPaymentRequest](#query-strbacenpaymentrequests): Read the charges the BCB issued to your institution
         - [StrBalance](#query-strbalances): Read the balances of your treasury accounts at the BCB
         - [StrNotification](#query-strnotifications): Read the operational events STR publishes to your institution
+        - [StrStatement](#create-a-strstatement): Request the statement of your treasury accounts at the BCB
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -4377,6 +4378,105 @@ const starkinfra = require('starkinfra');
     let notification = await starkinfra.strNotification.get('4644337115725824');
 
     console.log(notification);
+})();
+```
+
+### Create a StrStatement
+
+You can request the statement of one of your treasury accounts at the BCB over a time window.
+It is created with status 'created' and filled asynchronously as STR returns its chunks.
+The SDK validates nothing in the window and sends the statement as given. The API checks it: both ends must fall on the same movement date and not be in the future, and it refuses the request otherwise.
+In a StrStatement object, a Date is sent as UTC with milliseconds and the +00:00 offset ('2022-01-01T00:00:00.000+00:00').
+In a plain object, a Date goes through JSON with milliseconds and Z ('2022-01-01T00:00:00.000Z'), and a string is sent as given.
+The examples of the API reference use '2022-01-01T00:00:00+00:00'.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statement = await starkinfra.strStatement.create(
+        new starkinfra.StrStatement({
+            type: 'settlement',
+            after: '2022-01-01T00:00:00+00:00',
+            before: '2022-01-01T23:59:59+00:00'
+        })
+    );
+
+    console.log(statement);
+})();
+```
+
+**Note**: Instead of using a StrStatement object, you can also pass it in plain object format
+
+**Note**: StrStatement has no externalId: after a failure other than a 400, query the statements before creating again.
+
+### Query StrStatements
+
+You can query multiple statements you requested, most recent first.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statements = await starkinfra.strStatement.query({limit: 10});
+
+    for await (let statement of statements) {
+        console.log(statement);
+    }
+})();
+```
+
+### Get a StrStatement
+
+After its creation, information on a statement may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statement = await starkinfra.strStatement.get('9902000000000001');
+
+    console.log(statement);
+})();
+```
+
+### Get a StrStatement CSV
+
+Once the statement is in status 'success', get all of its chunks concatenated into a single gzipped CSV attachment using its id.
+The SDK returns the Buffer exactly as received: gzip data, or plain CSV when the response came with `Content-Encoding: gzip`, which the SDK's HTTP client (axios) decodes.
+Check the first two bytes (`1f 8b`) before decompressing.
+A 400 or 404 whose JSON body carries an errors list arrives as an InputErrors (status 400 or 404); any other 400 or 404 body makes the Core throw without a status (a SyntaxError for a non-JSON body). A 500 arrives as an InternalServerError, and any other status or a network failure as the raw AxiosError.
+
+```javascript
+const starkinfra = require('starkinfra');
+const zlib = require('zlib');
+const fs = require('fs').promises;
+
+(async() => {
+    let content = await starkinfra.strStatement.csv('9902000000000001');
+    if (content[0] === 0x1f && content[1] === 0x8b) {
+        content = zlib.gunzipSync(content);
+    }
+    await fs.writeFile('statement.csv', content);
+})();
+```
+
+### Get a StrStatement chunk
+
+The statement must be in status 'success'. Its chunks are numbered from 1 up to its `chunkCount`.
+To get a single chunk, run:
+
+```javascript
+const starkinfra = require('starkinfra');
+const zlib = require('zlib');
+const fs = require('fs').promises;
+
+(async() => {
+    let content = await starkinfra.strStatement.chunk('9902000000000001', 1);
+    if (content[0] === 0x1f && content[1] === 0x8b) {
+        content = zlib.gunzipSync(content);
+    }
+    await fs.writeFile('statement-chunk-1.csv', content);
 })();
 ```
 
