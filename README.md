@@ -79,6 +79,7 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrStatement](#create-a-strstatement): Request the statement of your treasury accounts at the BCB
         - [StrInternalRequestScheduler](#create-a-strinternalrequestscheduler): Schedule the automatic movement of funds between your treasury accounts
         - [BacenUserPermissionHolmes](#create-bacenuserpermissionholmes): Ask the BCB which permissions a tax id holds
+        - [StrInstitution](#query-strinstitutions): Read the institutions registered as STR participants at the BCB
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -4701,6 +4702,28 @@ const starkinfra = require('starkinfra');
     let log = await starkinfra.bacenUserPermissionHolmes.log.get('5718398139318272');
 
     console.log(log);
+})();
+```
+
+### Query StrInstitutions
+
+A StrInstitution is an institution registered as an STR participant at the BCB. It is read only.
+The route is not paginated: one call returns the matching institutions up to limit. Without limit, the API's default applies, so pass limit (up to 10000) to get the whole list.
+The list is refreshed periodically, so it is eventually consistent with the BCB.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let institutions = await starkinfra.strInstitution.query({
+        limit: 5000,
+        codes: ['341', '237'],
+        search: 'itau'
+    });
+
+    for await (let institution of institutions) {
+        console.log(institution);
+    }
 })();
 ```
 
