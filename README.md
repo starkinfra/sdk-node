@@ -72,6 +72,8 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrInstitutionRequest](#create-strinstitutionrequests): Transfer funds to another participant for an operational reason
         - [StrInstitutionReversal](#create-strinstitutionreversals): Reverse institution requests received through STR
         - [StrJudicialRequest](#create-strjudicialrequests): Settle judicial deposits ordered by a court
+        - [StrBacenPayment](#create-strbacenpayments): Pay charges the BCB issued to your institution
+        - [StrBacenPaymentRequest](#query-strbacenpaymentrequests): Read the charges the BCB issued to your institution
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -4143,6 +4145,180 @@ const starkinfra = require('starkinfra');
 
 (async() => {
     let log = await starkinfra.strJudicialRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrBacenPayments
+
+You can pay a charge the BCB issued to your institution using a StrBacenPayment.
+Identify the charge by the endToEndId of its StrBacenPaymentRequest, sent as originalEndToEndId.
+It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payments = await starkinfra.strBacenPayment.create([
+        new starkinfra.StrBacenPayment({
+            amount: 12050,  // (R$ 120.50)
+            originalEndToEndId: 'SLB20220101000000007',
+            externalId: 'my-bacen-payment-1',  // so we can block anything you send twice by mistake
+            description: 'STR fee',
+            tags: ['fees']
+        })
+    ]);
+
+    for (let payment of payments) {
+        console.log(payment);
+    }
+})();
+```
+
+**Note**: Instead of using StrBacenPayment objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the Bacen payment already exists: do not create it again with a new externalId. Call `starkinfra.strBacenPayment.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrBacenPayments
+
+You can query multiple Bacen payments according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payments = await starkinfra.strBacenPayment.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['fees'],
+        endToEndIds: ['STR20220101000000008']
+    });
+
+    for await (let payment of payments) {
+        console.log(payment);
+    }
+})();
+```
+
+### Get a StrBacenPayment
+
+After its creation, information on a Bacen payment may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payment = await starkinfra.strBacenPayment.get('6755684520968192');
+
+    console.log(payment);
+})();
+```
+
+### Query StrBacenPayment logs
+
+You can query Bacen payment logs to better understand Bacen payment life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strBacenPayment.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrBacenPayment log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strBacenPayment.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Query StrBacenPaymentRequests
+
+A StrBacenPaymentRequest is a charge the BCB issues to your institution. It is created by inbound STR messages, so it is read only.
+Pay it with a StrBacenPayment. You can query multiple Bacen payment requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strBacenPaymentRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['created'],
+        endToEndIds: ['SLB20220101000000007']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrBacenPaymentRequest
+
+Information on a Bacen payment request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strBacenPaymentRequest.get('5981626624917504');
+
+    console.log(request);
+})();
+```
+
+### Query StrBacenPaymentRequest logs
+
+You can query Bacen payment request logs to better understand Bacen payment request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strBacenPaymentRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['created']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrBacenPaymentRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strBacenPaymentRequest.log.get('5718398139318272');
 
     console.log(log);
 })();
