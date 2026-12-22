@@ -77,6 +77,8 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrBalance](#query-strbalances): Read the balances of your treasury accounts at the BCB
         - [StrNotification](#query-strnotifications): Read the operational events STR publishes to your institution
         - [StrStatement](#create-a-strstatement): Request the statement of your treasury accounts at the BCB
+        - [StrInternalRequestScheduler](#create-a-strinternalrequestscheduler): Schedule the automatic movement of funds between your treasury accounts
+        - [BacenUserPermissionHolmes](#create-bacenuserpermissionholmes): Ask the BCB which permissions a tax id holds
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -3416,7 +3418,7 @@ const starkinfra = require('starkinfra');
 
 ## STR
 
-Only `error.status === 400` is a refusal by the API: it carries an `error.errors` list, so compare `error.errors[].code` (for example `repeatedExternalId`), never the message. A 500 arrives as an `InternalServerError`. Any other status or a network failure arrives as the raw AxiosError, with the status in `error.response.status`. These errors are the ones thrown by starkcore, so `instanceof starkinfra.error.*` does not match them. After any failure other than a 400, repeat the call with the same externalId.
+Only `error.status === 400` is a refusal by the API: it carries an `error.errors` list, so compare `error.errors[].code` (for example `repeatedExternalId`), never the message. A 500 arrives as an `InternalServerError`. Any other status or a network failure arrives as the raw AxiosError, with the status in `error.response.status`. These errors are the ones thrown by starkcore, so `instanceof starkinfra.error.*` does not match them. For a resource with an externalId, repeat the call with the same externalId after any failure other than a 400; StrStatement, StrInternalRequestScheduler and BacenUserPermissionHolmes have none, and their sections say how to retry them.
 
 ### Create StrTedRequests
 
@@ -4477,6 +4479,228 @@ const fs = require('fs').promises;
         content = zlib.gunzipSync(content);
     }
     await fs.writeFile('statement-chunk-1.csv', content);
+})();
+```
+
+### Create a StrInternalRequestScheduler
+
+You can register at the BCB an automatic movement of funds between your treasury accounts.
+Each institution holds a single scheduler: the API rejects the creation if one already exists, or while another is still being registered.
+For each account, send either the percentage (a string between '0' and '100') or the amount in cents, never both, and at least one of the four.
+The SDK does not check these rules, the API does. It is created with status 'created' and changes only reflect on the stored object once the BCB confirms them:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.create(
+        new starkinfra.StrInternalRequestScheduler({
+            settlementPercentage: '80',
+            electronicAmount: 1000000  // (R$ 10000.00)
+        })
+    );
+
+    console.log(scheduler);
+})();
+```
+
+**Note**: Instead of using a StrInternalRequestScheduler object, you can also pass it in plain object format
+
+**Note**: There is no externalId. After a failure other than a 400, query the schedulers before creating again.
+
+### Query StrInternalRequestSchedulers
+
+You can query the schedulers registered for your institution.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let schedulers = await starkinfra.strInternalRequestScheduler.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['active']
+    });
+
+    for await (let scheduler of schedulers) {
+        console.log(scheduler);
+    }
+})();
+```
+
+### Get a StrInternalRequestScheduler
+
+After its creation, information on a scheduler may be retrieved by its id.
+The API refuses the request while the scheduler is 'created' or while an update is pending. Follow it through the query function and the logs meanwhile.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.get('5629499534213120');
+
+    console.log(scheduler);
+})();
+```
+
+### Update a StrInternalRequestScheduler
+
+You can change the configuration of a scheduler by its id.
+The update replaces the whole configuration of both accounts: send every field you want to keep.
+The same exclusivity applies as on creation: for each account, either the percentage or the amount, never both.
+The API refuses the update while the scheduler is 'created' or while a previous update is still pending.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.update('5629499534213120', {
+        settlementPercentage: '50',
+        electronicAmount: 1000000  // (R$ 10000.00)
+    });
+
+    console.log(scheduler);
+})();
+```
+
+**Note**: Any field you omit is removed from the scheduler, it is not merged with the current configuration. Passing null or undefined is the same as omitting the field. A scheduler read from the API returns the unused side as '' and 0: pass only the value in use for each account, never both. Calling update with no field sends an empty body: by the documented rule it would remove the configuration of both accounts, but how the API handles an update with no field is not confirmed yet, so always send the configuration you want to keep.
+
+**Note**: There is no externalId. After a failure other than a 400, before calling again, look for an 'updating' log of this scheduler (`log.query` with `schedulerIds`) created after your call and whose snapshot carries the configuration you sent: an older 'updating' log does not confirm your call. A refusal because an update is pending (`error.status === 400`, compare `error.errors[].code`) can mean your earlier call was accepted.
+
+**Note**: The update takes effect only after the BCB confirms it. Follow it through the logs.
+
+### Query StrInternalRequestScheduler logs
+
+You can query scheduler logs to better understand scheduler life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strInternalRequestScheduler.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['active'],
+        schedulerIds: ['5629499534213120']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrInternalRequestScheduler log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strInternalRequestScheduler.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create BacenUserPermissionHolmes
+
+You can ask the BCB which permissions one or more tax ids hold.
+Each query is created with status 'created' and resolved asynchronously; the answer lands in status, result and permissions:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let holmes = await starkinfra.bacenUserPermissionHolmes.create([
+        new starkinfra.BacenUserPermissionHolmes({
+            taxId: '012.345.678-90',
+            tags: ['onboarding-check-0001']
+        })
+    ]);
+
+    for (let sherlock of holmes) {
+        console.log(sherlock);
+    }
+})();
+```
+
+**Note**: Instead of using BacenUserPermissionHolmes objects, you can also pass each element in plain object format
+
+**Note**: There is no externalId. After a failure other than a 400, the answer may have been lost: send a tag unique to the call and query by it before calling again.
+
+### Query BacenUserPermissionHolmes
+
+You can query multiple permission queries according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let holmes = await starkinfra.bacenUserPermissionHolmes.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['solved'],
+        tags: ['onboarding-check-0001']
+    });
+
+    for await (let sherlock of holmes) {
+        console.log(sherlock);
+    }
+})();
+```
+
+### Get a BacenUserPermissionHolmes
+
+After its creation, information on a permission query may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let sherlock = await starkinfra.bacenUserPermissionHolmes.get('5203062548709376');
+
+    console.log(sherlock);
+})();
+```
+
+### Query BacenUserPermissionHolmes logs
+
+You can query permission query logs to better understand their life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.bacenUserPermissionHolmes.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['solved'],
+        holmesIds: ['5203062548709376']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a BacenUserPermissionHolmes log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.bacenUserPermissionHolmes.log.get('5718398139318272');
+
+    console.log(log);
 })();
 ```
 
