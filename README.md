@@ -74,6 +74,8 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrJudicialRequest](#create-strjudicialrequests): Settle judicial deposits ordered by a court
         - [StrBacenPayment](#create-strbacenpayments): Pay charges the BCB issued to your institution
         - [StrBacenPaymentRequest](#query-strbacenpaymentrequests): Read the charges the BCB issued to your institution
+        - [StrBalance](#query-strbalances): Read the balances of your treasury accounts at the BCB
+        - [StrNotification](#query-strnotifications): Read the operational events STR publishes to your institution
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -4321,6 +4323,60 @@ const starkinfra = require('starkinfra');
     let log = await starkinfra.strBacenPaymentRequest.log.get('5718398139318272');
 
     console.log(log);
+})();
+```
+
+### Query StrBalances
+
+A StrBalance is the current balance of one of your treasury accounts at the BCB: settlement or electronic.
+It is read only, and the route is not paginated: it returns every account at once.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let balances = await starkinfra.strBalance.query();
+
+    for await (let balance of balances) {
+        console.log(balance);
+    }
+})();
+```
+
+### Query StrNotifications
+
+A StrNotification is an operational event STR publishes to your institution: session opening and closing,
+published balances, time grid updates, participant updates and general communications. It is read only.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let notifications = await starkinfra.strNotification.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        referenceDate: '2022-01-01',
+        types: ['strOpen']
+    });
+
+    for await (let notification of notifications) {
+        console.log(notification);
+    }
+})();
+```
+
+### Get a StrNotification
+
+Information on a notification may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let notification = await starkinfra.strNotification.get('4644337115725824');
+
+    console.log(notification);
 })();
 ```
 
