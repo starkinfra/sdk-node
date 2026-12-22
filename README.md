@@ -64,6 +64,9 @@ This SDK version is compatible with the Stark Infra API v2.
         - [PixUser](#get-a-pixuser): Get fraud statistics of a user
         - [PixKeyHolmes](#create-pixkeyholmes): Investigate the registration status of a Pix Key
         - [PixInternalTransactionReport](#create-pixinternaltransactionreports): Report internal transactions to the Central Bank
+    - [STR](#str)
+        - [StrTedRequest](#create-strtedrequests): Send TED transfers through STR
+        - [StrTedReversal](#create-strtedreversals): Reverse TED transfers received through STR
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -3397,6 +3400,222 @@ const starkinfra = require('starkinfra');
 
 (async() => {
     let log = await starkinfra.pixInternalTransactionReport.log.get('5155165527080960');
+    console.log(log);
+})();
+```
+
+## STR
+
+Only `error.status === 400` is a refusal by the API: it carries an `error.errors` list, so compare `error.errors[].code` (for example `repeatedExternalId`), never the message. A 500 arrives as an `InternalServerError`. Any other status or a network failure arrives as the raw AxiosError, with the status in `error.response.status`. These errors are the ones thrown by starkcore, so `instanceof starkinfra.error.*` does not match them. After any failure other than a 400, repeat the call with the same externalId.
+
+### Create StrTedRequests
+
+You can create a TED request to send money to an account in any institution registered at the BCB.
+It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strTedRequest.create([
+        new starkinfra.StrTedRequest({
+            amount: 150000,  // (R$ 1,500.00)
+            externalId: 'my-ted-1',  // so we can block anything you send twice by mistake
+            senderAccountNumber: '76543-8',
+            senderBranchCode: '1234',
+            senderAccountType: 'checking',
+            senderName: 'Jamie Lannister',
+            senderTaxId: '012.345.678-90',
+            receiverBankCode: '341',
+            receiverAccountNumber: '12345-6',
+            receiverBranchCode: '0001',
+            receiverAccountType: 'checking',
+            receiverName: 'Arya Stark',
+            receiverTaxId: '123.456.789-09',
+            description: 'Invoice 1234',
+            tags: ['invoice-1234']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+**Note**: Instead of using StrTedRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the TED request already exists: do not create it again with a new externalId. Call `starkinfra.strTedRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrTedRequests
+
+You can query multiple TED requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strTedRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['invoice-1234'],
+        endToEndIds: ['STR20220101000000001']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrTedRequest
+
+After its creation, information on a TED request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strTedRequest.get('5155165527080960');
+
+    console.log(request);
+})();
+```
+
+### Query StrTedRequest logs
+
+You can query TED request logs to better understand TED request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strTedRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrTedRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strTedRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrTedReversals
+
+You can reverse a TED your institution received, fully or partially, using a StrTedReversal.
+The original operation is identified by its endToEndId:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strTedReversal.create([
+        new starkinfra.StrTedReversal({
+            amount: 150000,  // (R$ 1,500.00)
+            externalId: 'my-reversal-1',  // so we can block anything you send twice by mistake
+            endToEndId: 'STR20220101000000001',
+            reason: 'invalidAccount',
+            description: 'Wrong account',
+            tags: ['reversals']
+        })
+    ]);
+
+    for (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+**Note**: Instead of using StrTedReversal objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the TED reversal already exists: do not create it again with a new externalId. Call `starkinfra.strTedReversal.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrTedReversals
+
+You can query multiple TED reversals according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strTedReversal.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        endToEndIds: ['STR20220101000000001']
+    });
+
+    for await (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+### Get a StrTedReversal
+
+After its creation, information on a TED reversal may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversal = await starkinfra.strTedReversal.get('6280549418565632');
+
+    console.log(reversal);
+})();
+```
+
+### Query StrTedReversal logs
+
+You can query TED reversal logs to better understand their life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strTedReversal.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrTedReversal log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strTedReversal.log.get('5718398139318272');
+
     console.log(log);
 })();
 ```
