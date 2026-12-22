@@ -147,13 +147,15 @@ computer where it will be used in the new Project creation.
 
 ## 3. Register your user credentials
 
-You can interact directly with our API using two types of users: Projects and Organizations.
+You can interact directly with our API using three types of users: Projects, Organizations and ApiClients.
 
 - **Projects** are workspace-specific users, that is, they are bound to the workspaces they are created in.
   One workspace can have multiple Projects.
 - **Organizations** are general users that control your entire organization.
   They can control all your Workspaces and even create new ones. The Organization is bound to your company's tax ID only.
   Since this user is unique in your entire organization, only one credential can be linked to it.
+- **ApiClients** are users that can be used with or without a workspace ID.
+  Set the workspace ID when you are operating a specific Workspace.
 
 3.1. To create a Project in Sandbox:
 
@@ -240,6 +242,32 @@ let organization = new starkinfra.Organization({
 })();
 ```
 
+3.3. To use an ApiClient in Sandbox:
+
+3.3.1. Use the ApiClient ID and the private key linked to it to create the object below:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+// privateKeyContent is your private key, loaded as in the examples above.
+let apiClient = new starkinfra.ApiClient({
+    id: '5656565656565656',
+    privateKey: privateKeyContent,
+    environment: 'sandbox',
+    workspaceId: null // You only need to set the workspaceId when you are operating a specific workspaceId
+});
+
+
+// To dynamically use your ApiClient credentials in a specific workspaceId,
+// you can use the starkinfra.apiClient.replace() function:
+(async() => {
+    let balance = await starkinfra.issuingBalance.get({
+        user: starkinfra.apiClient.replace(apiClient, '4848484848484848')
+    });
+    console.log(balance);
+})();
+```
+
 NOTE 1: Never hard-code your private key. Get it from an environment variable or an encrypted database.
 
 NOTE 2: We support `'sandbox'` and `'production'` as environments.
@@ -249,9 +277,9 @@ NOTE 3: The credentials you registered in `sandbox` do not exist in `production`
 
 ## 4. Setting up the user
 
-There are three kinds of users that can access our API: **Organization**, **Project**, and **Member**.
+There are four kinds of users that can access our API: **Organization**, **Project**, **ApiClient**, and **Member**.
 
-- `Project` and `Organization` are designed for integrations and are the ones meant for our SDKs.
+- `Project`, `Organization` and `ApiClient` are designed for integrations and are the ones meant for our SDKs.
 - `Member` is the one you use when you log into our webpage with your e-mail.
 
 There are two ways to inform the user to the SDK:
@@ -261,7 +289,7 @@ There are two ways to inform the user to the SDK:
 ```javascript
 const starkinfra = require('starkinfra');
 (async() => {
-    let balance = await starkinfra.issuingBalance.get({user: project}); // or organization
+    let balance = await starkinfra.issuingBalance.get({user: project}); // or organization or apiClient
 })();
 ```
 
@@ -270,7 +298,7 @@ const starkinfra = require('starkinfra');
 ```javascript
 const starkinfra = require('starkinfra');
 
-starkinfra.user = project; // or organization
+starkinfra.user = project; // or organization or apiClient
 
 (async() => {
     let balance = await starkinfra.issuingBalance.get();

@@ -10,6 +10,7 @@ exports.requestMethodsPrefix = "Joker"
 // Modules
 exports.project = require('./sdk/user/project.js')
 exports.organization = require('./sdk/user/organization.js')
+exports.apiClient = require('./sdk/user/apiClient.js')
 exports.creditNote = require('./sdk/creditNote');
 exports.creditSigner = require('./sdk/creditSigner');
 exports.creditHolmes = require('./sdk/creditHolmes');
@@ -81,6 +82,7 @@ exports.request = require('./sdk/request/request.js')
 // Classes
 exports.Project = require('./sdk/user').Project;
 exports.Organization = require('./sdk/user').Organization;
+exports.ApiClient = require('./sdk/user').ApiClient;
 exports.CreditNote = exports.creditNote.CreditNote;
 exports.CreditHolmes = exports.creditHolmes.CreditHolmes;
 exports.CreditPreview = exports.creditPreview.CreditPreview;
