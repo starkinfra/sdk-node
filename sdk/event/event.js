@@ -2,40 +2,6 @@ const rest = require('../utils/rest');
 const check = require('starkcore').check;
 const parse = require('../utils/parse.js');
 const Resource = require('starkcore').Resource;
-const StrTedRequestLog = require('../strTedRequest/log/log.js').Log;
-const StrTedReversalLog = require('../strTedReversal/log/log.js').Log;
-const StrExternalRequestLog = require('../strExternalRequest/log/log.js').Log;
-const StrInstitutionRequestLog = require('../strInstitutionRequest/log/log.js').Log;
-const StrInstitutionReversalLog = require('../strInstitutionReversal/log/log.js').Log;
-const StrInternalRequestLog = require('../strInternalRequest/log/log.js').Log;
-const StrJudicialRequestLog = require('../strJudicialRequest/log/log.js').Log;
-const StrBacenPaymentLog = require('../strBacenPayment/log/log.js').Log;
-const StrBacenPaymentRequestLog = require('../strBacenPaymentRequest/log/log.js').Log;
-const StrInternalRequestSchedulerLog = require('../strInternalRequestScheduler/log/log.js').Log;
-const BacenUserPermissionHolmesLog = require('../bacenUserPermissionHolmes/log/log.js').Log;
-
-
-// Exact keys only: several names contain another (str-internal-request-scheduler, str-bacen-payment-request), so a
-// prefix or substring match would pick the wrong Log. Any subscription not listed keeps its raw log.
-const logBySubscription = {
-    'str-ted-request.in': StrTedRequestLog,
-    'str-ted-request.out': StrTedRequestLog,
-    'str-ted-reversal.in': StrTedReversalLog,
-    'str-ted-reversal.out': StrTedReversalLog,
-    'str-external-request.in': StrExternalRequestLog,
-    'str-external-request.out': StrExternalRequestLog,
-    'str-institution-request.in': StrInstitutionRequestLog,
-    'str-institution-request.out': StrInstitutionRequestLog,
-    'str-institution-reversal.in': StrInstitutionReversalLog,
-    'str-institution-reversal.out': StrInstitutionReversalLog,
-    'str-internal-request.in': StrInternalRequestLog,
-    'str-internal-request.out': StrInternalRequestLog,
-    'str-judicial-request.out': StrJudicialRequestLog,
-    'str-bacen-payment': StrBacenPaymentLog,
-    'str-bacen-payment-request': StrBacenPaymentRequestLog,
-    'str-internal-request-scheduler': StrInternalRequestSchedulerLog,
-    'bacen-user-permission-holmes': BacenUserPermissionHolmesLog,
-};
 
 
 class Event extends Resource {
@@ -49,10 +15,10 @@ class Event extends Resource {
      *
      * Attributes:
      * @param id [string]: unique id returned when the event is created. ex: '5656565656565656'
-     * @param log [Log]: for the STR subscriptions (str-ted-request.in/.out, str-ted-reversal.in/.out, str-external-request.in/.out, str-institution-request.in/.out, str-institution-reversal.in/.out, str-internal-request.in/.out, str-judicial-request.out, str-bacen-payment, str-bacen-payment-request, str-internal-request-scheduler and bacen-user-permission-holmes), the Log class of the resource, such as StrTedRequest Log. For any other subscription the log keeps the raw object returned by the API.
+     * @param log [Log]: a Log object from one the subscription services (PixRequest Log, PixReversal Log)
      * @param created [string]: creation datetime for the notification event. ex: '2020-03-10 10:30:00.000'
      * @param delivered [string]: delivery datetime when the notification was delivered to the user url. Will be null if no successful attempts to deliver the event occurred. ex: '2020-03-10 10:30:00.000'
-     * @param subscription [string]: service that triggered this event. ex: 'pix-request.in', 'str-ted-request.out'
+     * @param subscription [string]: service that triggered this event. ex: 'pix-request.in', 'pix-request.out'
      * @param workspaceId [string]: ID of the Workspace that generated this event. Mostly used when multiple Workspaces have Webhooks registered to the same endpoint. ex: '4545454545454545'
      *
      */
@@ -90,7 +56,7 @@ exports.get = async function (id, {user} = {}) {
      * @returns Event object with updated attributes
      *
      */
-    return _typeLog(await rest.getId(resource, id, user));
+    return rest.getId(resource, id, user);
 };
 
 exports.query = async function ({ limit, after, before, isDelivered, user } = {}) {
@@ -118,7 +84,7 @@ exports.query = async function ({ limit, after, before, isDelivered, user } = {}
         isDelivered: isDelivered,
         user: user,
     };
-    return _typeLogs(rest.getList(resource, query, user));
+    return rest.getList(resource, query, user);
 };
 
 exports.page = async function ({ cursor, limit, after, before, isDelivered, user } = {}) {
@@ -149,8 +115,7 @@ exports.page = async function ({ cursor, limit, after, before, isDelivered, user
         isDelivered: isDelivered,
         user: user,
     };
-    let [events, nextCursor] = await rest.getPage(resource, query, user);
-    return [events.map(_typeLog), nextCursor];
+    return rest.getPage(resource, query, user);
 };
 
 exports.update = async function (id, { isDelivered, user } = {}) {
@@ -175,7 +140,7 @@ exports.update = async function (id, { isDelivered, user } = {}) {
     let payload = {
         isDelivered: isDelivered
     };
-    return _typeLog(await rest.patchId(resource, id, payload, user));
+    return rest.patchId(resource, id, payload, user);
 };
 
 exports.delete = async function (id, {user} = {}) {
@@ -195,7 +160,7 @@ exports.delete = async function (id, {user} = {}) {
      * @returns deleted Event object
      *
      */
-    return _typeLog(await rest.deleteId(resource, id, user));
+    return rest.deleteId(resource, id, user);
 };
 
 exports.parse = async function ({content, signature, user} = {}) {
@@ -218,26 +183,5 @@ exports.parse = async function ({content, signature, user} = {}) {
      * @returns Event object with updated attributes
      *
      */
-    return _typeLog(await parse.parseAndVerify(resource, content, signature, user));
+    return parse.parseAndVerify(resource, content, signature, user)
 };
-
-// The Core builds each Event with Object.assign(new Event(), json), which overwrites anything the constructor converts,
-// so the log is typed here, after the Core returns.
-function _typeLog(event) {
-    // Own keys only, so a subscription named like an Object.prototype member is never a Log class.
-    if (!Object.prototype.hasOwnProperty.call(logBySubscription, event.subscription)) {
-        return event;
-    }
-    if (event.log === null || event.log === undefined) {
-        return event;
-    }
-    let LogClass = logBySubscription[event.subscription];
-    event.log = Object.assign(new LogClass(event.log), event.log);
-    return event;
-}
-
-async function* _typeLogs(events) {
-    for await (let event of events) {
-        yield _typeLog(event);
-    }
-}

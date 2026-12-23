@@ -7,27 +7,26 @@ const Ecdsa = require('starkbank-ecdsa').Ecdsa;
 const {fakeApi, restoreApi, exampleUser, fixture, requests, sandboxBase, collect, endpointOf, queryOf} = require('./transport.js');
 
 const events = require('./fixtures/events.json');
-const logOf = (directory) => require('../../sdk/' + directory + '/log/log.js').Log;
 
-// subscription, resource directory, key that holds the snapshot of the entity inside the log
+// subscription, key that holds the snapshot of the entity inside the log
 const strSubscriptions = [
-    ['str-ted-request.in', 'strTedRequest', 'request'],
-    ['str-ted-request.out', 'strTedRequest', 'request'],
-    ['str-ted-reversal.in', 'strTedReversal', 'reversal'],
-    ['str-ted-reversal.out', 'strTedReversal', 'reversal'],
-    ['str-external-request.in', 'strExternalRequest', 'request'],
-    ['str-external-request.out', 'strExternalRequest', 'request'],
-    ['str-institution-request.in', 'strInstitutionRequest', 'request'],
-    ['str-institution-request.out', 'strInstitutionRequest', 'request'],
-    ['str-institution-reversal.in', 'strInstitutionReversal', 'reversal'],
-    ['str-institution-reversal.out', 'strInstitutionReversal', 'reversal'],
-    ['str-internal-request.in', 'strInternalRequest', 'request'],
-    ['str-internal-request.out', 'strInternalRequest', 'request'],
-    ['str-judicial-request.out', 'strJudicialRequest', 'request'],
-    ['str-bacen-payment', 'strBacenPayment', 'payment'],
-    ['str-bacen-payment-request', 'strBacenPaymentRequest', 'request'],
-    ['str-internal-request-scheduler', 'strInternalRequestScheduler', 'scheduler'],
-    ['bacen-user-permission-holmes', 'bacenUserPermissionHolmes', 'holmes'],
+    ['str-ted-request.in', 'request'],
+    ['str-ted-request.out', 'request'],
+    ['str-ted-reversal.in', 'reversal'],
+    ['str-ted-reversal.out', 'reversal'],
+    ['str-external-request.in', 'request'],
+    ['str-external-request.out', 'request'],
+    ['str-institution-request.in', 'request'],
+    ['str-institution-request.out', 'request'],
+    ['str-institution-reversal.in', 'reversal'],
+    ['str-institution-reversal.out', 'reversal'],
+    ['str-internal-request.in', 'request'],
+    ['str-internal-request.out', 'request'],
+    ['str-judicial-request.out', 'request'],
+    ['str-bacen-payment', 'payment'],
+    ['str-bacen-payment-request', 'request'],
+    ['str-internal-request-scheduler', 'scheduler'],
+    ['bacen-user-permission-holmes', 'holmes'],
 ];
 
 const publicKeyUrl = sandboxBase + 'public-key';
@@ -35,14 +34,6 @@ const eventsUrl = sandboxBase + 'event';
 
 function newEvent(subscription) {
     return JSON.parse(JSON.stringify(events[subscription]));
-}
-
-// An event of another subscription, with a log shaped like the ones of the API.
-function eventOf(subscription, log = {id: '5718398139318272', type: 'created', request: {amount: 1}}) {
-    let body = newEvent('str-ted-request.in');
-    body.event.subscription = subscription;
-    body.event.log = log;
-    return body;
 }
 
 function sign(content, privateKey) {
@@ -85,116 +76,31 @@ describe('TestStrEvent', function () {
         assert.strictEqual(new Set(strSubscriptions.map(entry => entry[0])).size, 17);
     });
 
-    it('each STR subscription parses into its Log class', async () => {
+    // Event keeps the log the API sends for every subscription, STR included: it is the plain object of the
+    // payload, with the snapshot of the entity under its key.
+    it('each STR subscription parses with the log the API sends', async () => {
         fakeApi([publicKeyResponse(privateKey)]);
-        for (let [subscription, directory, snapshot] of strSubscriptions) {
+        for (let [subscription, snapshot] of strSubscriptions) {
             let input = newEvent(subscription);
             let event = await parse(input);
-            let LogClass = logOf(directory);
             assert.ok(event instanceof starkinfra.Event, subscription);
             assert.strictEqual(event.subscription, subscription);
-            assert.ok(event.log instanceof LogClass, subscription);
-            assert.strictEqual(event.log.constructor, LogClass, subscription);
+            assert.deepStrictEqual(event.log, input.event.log, subscription);
+            assert.strictEqual(event.log.constructor, Object, subscription);
             assert.ok(event.log[snapshot], subscription);
-            assert.deepStrictEqual(event.log[snapshot], input.event.log[snapshot], subscription);
-            assert.strictEqual(event.log.id, input.event.log.id, subscription);
-            assert.strictEqual(event.log.type, input.event.log.type, subscription);
-            assert.deepStrictEqual({...event.log}, input.event.log, subscription);
         }
-    });
-
-    it('the typed log keeps a field the Log class does not name', async () => {
-        fakeApi([publicKeyResponse(privateKey)]);
-        let input = newEvent('str-ted-request.in');
-        input.event.log.futureField = 'x';
-        let event = await parse(input);
-        assert.ok(event.log instanceof logOf('strTedRequest'));
-        assert.strictEqual(event.log.futureField, 'x');
-    });
-
-    it('the request inside the log reads the same as before', async () => {
-        fakeApi([publicKeyResponse(privateKey)]);
-        let input = newEvent('str-ted-request.in');
-        let event = await parse(input);
-        assert.strictEqual(event.log.request.amount, input.event.log.request.amount);
-    });
-
-    it('unmapped subscriptions keep the raw log', async () => {
-        fakeApi([publicKeyResponse(privateKey)]);
-        let bodies = [
-            newEvent('str-notification'),
-            newEvent('str-external-reversal.in'),
-            newEvent('str-external-reversal.out'),
-            eventOf('str-statement'),
-            eventOf('pix-request.in'),
-            eventOf('pix-request.out'),
-            eventOf('issuing-card'),
-            eventOf('credit-note'),
-        ];
-        for (let body of bodies) {
-            let expected = JSON.parse(JSON.stringify(body.event.log));
-            let event = await parse(body);
-            let subscription = body.event.subscription;
-            assert.deepStrictEqual(event.log, expected, subscription);
-            assert.strictEqual(event.log.constructor, Object, subscription);
-        }
-    });
-
-    it('contained names map exactly', async () => {
-        fakeApi([publicKeyResponse(privateKey)]);
-        let scheduler = await parse(newEvent('str-internal-request-scheduler'));
-        assert.strictEqual(scheduler.log.constructor, logOf('strInternalRequestScheduler'));
-        assert.ok(!(scheduler.log instanceof logOf('strInternalRequest')));
-
-        let paymentRequest = await parse(newEvent('str-bacen-payment-request'));
-        assert.strictEqual(paymentRequest.log.constructor, logOf('strBacenPaymentRequest'));
-        assert.ok(!(paymentRequest.log instanceof logOf('strBacenPayment')));
-
-        let payment = await parse(newEvent('str-bacen-payment'));
-        assert.strictEqual(payment.log.constructor, logOf('strBacenPayment'));
-
-        let nearMisses = [
-            'str-internal-request-scheduler.in',
-            'str-bacen-payment-request.out',
-            'str-bacen-payment.in',
-            'str-ted-request',
-            'str-ted-request.in2',
-            'str-ted-request.in ',
-            'STR-TED-REQUEST.IN',
-            'str-judicial-request.in',
-            'bacen-user-permission-holmes.out',
-            'constructor',
-            'toString',
-            'hasOwnProperty',
-        ];
-        for (let subscription of nearMisses) {
-            let body = eventOf(subscription);
-            let expected = JSON.parse(JSON.stringify(body.event.log));
-            let event = await parse(body);
-            assert.deepStrictEqual(event.log, expected, subscription);
-            assert.strictEqual(event.log.constructor, Object, subscription);
-        }
-    });
-
-    it('a null log on an STR subscription stays null', async () => {
-        fakeApi([publicKeyResponse(privateKey)]);
-        let body = newEvent('str-ted-request.in');
-        body.event.log = null;
-        let event = await parse(body);
-        assert.strictEqual(event.log, null);
-        assert.strictEqual(event.subscription, 'str-ted-request.in');
     });
 
     it('a valid signature parses with the fetched key and then with the cached key', async () => {
         fakeApi([publicKeyResponse(privateKey)]);
         let first = await parse(newEvent('str-ted-request.in'));
-        assert.ok(first.log instanceof logOf('strTedRequest'));
+        assert.strictEqual(first.subscription, 'str-ted-request.in');
         assert.strictEqual(requests.length, 1);
         assert.strictEqual(requests[0].method.toUpperCase(), 'GET');
         assert.strictEqual(endpointOf(requests[0]), publicKeyUrl);
 
         let second = await parse(newEvent('str-ted-reversal.out'));
-        assert.ok(second.log instanceof logOf('strTedReversal'));
+        assert.strictEqual(second.subscription, 'str-ted-reversal.out');
         assert.strictEqual(requests.length, 1, 'the cached key is used without a new request');
     });
 
@@ -202,7 +108,7 @@ describe('TestStrEvent', function () {
         fakeApi([{networkError: true}]);
         starkcore.cache['stark-public-key'] = privateKey.publicKey();
         let event = await parse(newEvent('str-internal-request.out'));
-        assert.ok(event.log instanceof logOf('strInternalRequest'));
+        assert.strictEqual(event.subscription, 'str-internal-request.out');
         assert.strictEqual(requests.length, 0);
     });
 
@@ -262,56 +168,27 @@ describe('TestStrEvent', function () {
             return newEvent(subscription).event;
         }
 
-        it('get, query, page, update and delete type the STR log', async () => {
+        it('get, query, page, update and delete return the STR log the API sends', async () => {
             let strEvent = envelope('str-ted-request.in');
             let reversalEvent = envelope('str-ted-reversal.out');
-            let rawEvent = envelope('str-notification');
-
-            fakeApi([{data: {event: strEvent}}]);
-            let got = await starkinfra.event.get('5719405850615801');
-            assert.ok(got instanceof starkinfra.Event);
-            assert.ok(got.log instanceof logOf('strTedRequest'));
-            assert.strictEqual(got.log.request.amount, strEvent.log.request.amount);
-
-            fakeApi([{data: {events: [strEvent, rawEvent, reversalEvent], cursor: null}}]);
-            let queried = await collect(starkinfra.event.query({limit: 3}));
-            assert.strictEqual(queried.length, 3);
-            assert.ok(queried[0].log instanceof logOf('strTedRequest'));
-            assert.strictEqual(queried[1].log.constructor, Object);
-            assert.ok(queried[2].log instanceof logOf('strTedReversal'));
-
-            fakeApi([{data: {events: [reversalEvent, rawEvent, strEvent], cursor: 'next'}}]);
-            let [paged, cursor] = await starkinfra.event.page({limit: 3});
-            assert.strictEqual(cursor, 'next');
-            assert.strictEqual(paged.length, 3);
-            assert.ok(paged[0].log instanceof logOf('strTedReversal'));
-            assert.strictEqual(paged[1].log.constructor, Object);
-            assert.ok(paged[2].log instanceof logOf('strTedRequest'));
-
-            fakeApi([{data: {event: strEvent}}]);
-            let updated = await starkinfra.event.update('5719405850615801', {isDelivered: true});
-            assert.strictEqual(requests[0].method.toUpperCase(), 'PATCH');
-            assert.ok(updated.log instanceof logOf('strTedRequest'));
-
-            fakeApi([{data: {event: reversalEvent}}]);
-            let deleted = await starkinfra.event.delete('5719405850615801');
-            assert.strictEqual(requests[0].method.toUpperCase(), 'DELETE');
-            assert.ok(deleted.log instanceof logOf('strTedReversal'));
-        });
-
-        it('get, update and delete leave a non STR event untouched', async () => {
-            let rawEvent = envelope('str-notification');
-            let expected = JSON.parse(JSON.stringify(rawEvent.log));
             let calls = [
-                () => starkinfra.event.get('1'),
-                () => starkinfra.event.update('1', {isDelivered: true}),
-                () => starkinfra.event.delete('1'),
+                [() => starkinfra.event.get('5719405850615801'), [strEvent]],
+                [() => collect(starkinfra.event.query({limit: 2})), [strEvent, reversalEvent]],
+                [async () => (await starkinfra.event.page({limit: 2}))[0], [reversalEvent, strEvent]],
+                [() => starkinfra.event.update('5719405850615801', {isDelivered: true}), [strEvent]],
+                [() => starkinfra.event.delete('5719405850615801'), [reversalEvent]],
             ];
-            for (let call of calls) {
-                fakeApi([{data: {event: JSON.parse(JSON.stringify(rawEvent))}}]);
+            for (let [call, sent] of calls) {
+                let expected = sent.map(event => JSON.parse(JSON.stringify(event.log)));
+                let data = sent.length === 1 ? {event: sent[0]} : {events: sent, cursor: null};
+                fakeApi([{data: JSON.parse(JSON.stringify(data))}]);
                 let result = await call();
-                assert.deepStrictEqual(result.log, expected);
-                assert.strictEqual(result.log.constructor, Object);
+                let received = Array.isArray(result) ? result : [result];
+                assert.deepStrictEqual(received.map(event => event.log), expected);
+                for (let event of received) {
+                    assert.ok(event instanceof starkinfra.Event);
+                    assert.strictEqual(event.log.constructor, Object);
+                }
             }
         });
 
@@ -364,7 +241,7 @@ describe('TestStrEvent', function () {
                 }
             );
             assert.strictEqual(yielded.length, 1);
-            assert.ok(yielded[0].log instanceof logOf('strTedRequest'));
+            assert.strictEqual(yielded[0].subscription, 'str-ted-request.in');
             assert.strictEqual(requests.length, 2);
         });
 
@@ -384,7 +261,7 @@ describe('TestStrEvent', function () {
             assert.strictEqual(requests.length, 0);
             let first = await generator.next();
             assert.strictEqual(requests.length, 1);
-            assert.ok(first.value.log instanceof logOf('strTedRequest'));
+            assert.strictEqual(first.value.subscription, 'str-ted-request.in');
             let last = await generator.next();
             assert.strictEqual(last.done, true);
         });

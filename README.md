@@ -80,7 +80,6 @@ This SDK version is compatible with the Stark Infra API v2.
         - [StrInternalRequestScheduler](#create-a-strinternalrequestscheduler): Schedule the automatic movement of funds between your treasury accounts
         - [BacenUserPermissionHolmes](#create-bacenuserpermissionholmes): Ask the BCB which permissions a tax id holds
         - [StrInstitution](#query-strinstitutions): Read the institutions registered as STR participants at the BCB
-        - [Process STR webhook events](#process-str-webhook-events): Receive the STR events with a typed log
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -4728,42 +4727,6 @@ const starkinfra = require('starkinfra');
 })();
 ```
 
-### Process STR webhook events
-
-Events of the STR subscriptions arrive with `event.log` typed as the Log of the resource.
-The snapshot of the entity stays the JSON of the API, so its fields read as before.
-A delivery can repeat, so process each event once, keyed by `event.id`.
-Answer 400 only for a bad signature: any other failure, such as fetching the public key or your own processing, should answer 500 so the delivery is retried.
-
-```javascript
-const starkinfra = require('starkinfra');
-const express = require('express')
-const app = express()
-
-app.use(express.raw({type: '*/*'}));
-
-const port = 3000
-app.post('/', async (req, res) => {
-    try {
-        let event = await starkinfra.event.parse({
-            content: req.body.toString(),
-            signature: req.headers['digital-signature']
-        });
-        if (event.subscription === 'str-ted-request.in') {
-            // event.log is a StrTedRequest Log
-            console.log(event.log.type, event.log.request.amount);
-        }
-        res.end();
-    }
-    catch (err) {
-        console.log(err)
-        // the signature error is thrown by starkcore, not by starkinfra.error, so compare its name
-        res.status(err.constructor.name === 'InvalidSignatureError' ? 400 : 500).end()
-    }
-})
-app.listen(port, () => console.log(`Example app listening at http://localhost:${port}`))
-```
-
 ## Ledger
 
 Ledgers are used to track the balance of a given amount by inserting LedgerTransactions to them.
@@ -6167,16 +6130,6 @@ app.post('/', async (req, res) => {
 })
 app.listen(port, () => console.log(`Example app listening at http://localhost:${port}`))
 ```
-
-For the STR subscriptions (`str-ted-request.in` and `.out`, `str-ted-reversal.in` and `.out`,
-`str-external-request.in` and `.out`, `str-institution-request.in` and `.out`,
-`str-institution-reversal.in` and `.out`, `str-internal-request.in` and `.out`,
-`str-judicial-request.out`, `str-bacen-payment`, `str-bacen-payment-request`,
-`str-internal-request-scheduler` and `bacen-user-permission-holmes`), `event.log` is the Log
-class of the resource, such as the StrTedRequest Log, with the same values as before:
-`event.log.request.amount` reads the same. A field the Log class names but the event lacks reads as null. Any other subscription keeps the raw `event.log`.
-The same applies to the events returned by `starkinfra.event.get`, `query`, `page`, `update`
-and `delete`.
 
 ### Query webhook events
 
