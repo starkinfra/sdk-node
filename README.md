@@ -4731,7 +4731,9 @@ const starkinfra = require('starkinfra');
 ### Process STR webhook events
 
 Events of the STR subscriptions arrive with `event.log` typed as the Log of the resource.
-The snapshot of the entity stays the JSON of the API, so its fields read as before:
+The snapshot of the entity stays the JSON of the API, so its fields read as before.
+A delivery can repeat, so process each event once, keyed by `event.id`.
+Answer 400 only for a bad signature: any other failure, such as fetching the public key or your own processing, should answer 500 so the delivery is retried.
 
 ```javascript
 const starkinfra = require('starkinfra');
@@ -4755,7 +4757,8 @@ app.post('/', async (req, res) => {
     }
     catch (err) {
         console.log(err)
-        res.status(400).end()
+        // the signature error is thrown by starkcore, not by starkinfra.error, so compare its name
+        res.status(err.constructor.name === 'InvalidSignatureError' ? 400 : 500).end()
     }
 })
 app.listen(port, () => console.log(`Example app listening at http://localhost:${port}`))
