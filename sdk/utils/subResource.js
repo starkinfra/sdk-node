@@ -1,7 +1,4 @@
+const SubResource = require('starkcore').SubResource;
 
-
-class SubResource {
-    constructor() {}
-}
 
 exports.SubResource = SubResource;
