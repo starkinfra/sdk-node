@@ -13,6 +13,15 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+### Added
+- StrTedRequest and StrTedReversal resources, with their logs
+- StrInternalRequest, StrExternalRequest, StrInstitutionRequest, StrInstitutionReversal and StrJudicialRequest resources, with their logs
+- StrBacenPayment and StrBacenPaymentRequest resources, with their logs
+- StrBalance and StrNotification resources, read only and without logs
+- StrStatement resource, with csv and chunk downloads
+- StrInternalRequestScheduler and BacenUserPermissionHolmes resources, with their logs
+- StrInternalRequestScheduler update method
+- StrInstitution resource, read only, with the whole list in a single request
 
 ## [0.24.0] - 2026-12-18
 ### Changed

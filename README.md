@@ -64,6 +64,22 @@ This SDK version is compatible with the Stark Infra API v2.
         - [PixUser](#get-a-pixuser): Get fraud statistics of a user
         - [PixKeyHolmes](#create-pixkeyholmes): Investigate the registration status of a Pix Key
         - [PixInternalTransactionReport](#create-pixinternaltransactionreports): Report internal transactions to the Central Bank
+    - [STR](#str)
+        - [StrTedRequest](#create-strtedrequests): Send TED transfers through STR
+        - [StrTedReversal](#create-strtedreversals): Reverse TED transfers received through STR
+        - [StrInternalRequest](#create-strinternalrequests): Move funds between your own treasury accounts at the BCB
+        - [StrExternalRequest](#create-strexternalrequests): Move funds between your settlement account and a client account at another institution
+        - [StrInstitutionRequest](#create-strinstitutionrequests): Transfer funds to another participant for an operational reason
+        - [StrInstitutionReversal](#create-strinstitutionreversals): Reverse institution requests received through STR
+        - [StrJudicialRequest](#create-strjudicialrequests): Settle judicial deposits ordered by a court
+        - [StrBacenPayment](#create-strbacenpayments): Pay charges the BCB issued to your institution
+        - [StrBacenPaymentRequest](#query-strbacenpaymentrequests): Read the charges the BCB issued to your institution
+        - [StrBalance](#query-strbalances): Read the balances of your treasury accounts at the BCB
+        - [StrNotification](#query-strnotifications): Read the operational events STR publishes to your institution
+        - [StrStatement](#create-a-strstatement): Request the statement of your treasury accounts at the BCB
+        - [StrInternalRequestScheduler](#create-a-strinternalrequestscheduler): Schedule the automatic movement of funds between your treasury accounts
+        - [BacenUserPermissionHolmes](#create-bacenuserpermissionholmes): Ask the BCB which permissions a tax id holds
+        - [StrInstitution](#query-strinstitutions): Read the institutions registered as STR participants at the BCB
     - [Ledger](#ledger)
         - [Ledger](#create-ledgers): Track the balance of a given amount
         - [LedgerTransaction](#create-ledgertransactions): Move amounts in and out of a Ledger
@@ -3398,6 +3414,1316 @@ const starkinfra = require('starkinfra');
 (async() => {
     let log = await starkinfra.pixInternalTransactionReport.log.get('5155165527080960');
     console.log(log);
+})();
+```
+
+## STR
+
+Only `error.status === 400` is a refusal by the API: it carries an `error.errors` list, so compare `error.errors[].code` (for example `repeatedExternalId`), never the message. A 500 arrives as an `InternalServerError`. Any other status or a network failure arrives as the raw AxiosError, with the status in `error.response.status`. These errors are the ones thrown by starkcore, so `instanceof starkinfra.error.*` does not match them. For a resource with an externalId, repeat the call with the same externalId after any failure other than a 400; StrStatement, StrInternalRequestScheduler and BacenUserPermissionHolmes have none, and their sections say how to retry them.
+
+### Create StrTedRequests
+
+You can create a TED request to send money to an account in any institution registered at the BCB.
+It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strTedRequest.create([
+        new starkinfra.StrTedRequest({
+            amount: 150000,  // (R$ 1,500.00)
+            externalId: 'my-ted-1',  // so we can block anything you send twice by mistake
+            senderAccountNumber: '76543-8',
+            senderBranchCode: '1234',
+            senderAccountType: 'checking',
+            senderName: 'Jamie Lannister',
+            senderTaxId: '012.345.678-90',
+            receiverBankCode: '341',
+            receiverAccountNumber: '12345-6',
+            receiverBranchCode: '0001',
+            receiverAccountType: 'checking',
+            receiverName: 'Arya Stark',
+            receiverTaxId: '123.456.789-09',
+            description: 'Invoice 1234',
+            tags: ['invoice-1234']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+**Note**: Instead of using StrTedRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the TED request already exists: do not create it again with a new externalId. Call `starkinfra.strTedRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrTedRequests
+
+You can query multiple TED requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strTedRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['invoice-1234'],
+        endToEndIds: ['STR20220101000000001']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrTedRequest
+
+After its creation, information on a TED request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strTedRequest.get('5155165527080960');
+
+    console.log(request);
+})();
+```
+
+### Query StrTedRequest logs
+
+You can query TED request logs to better understand TED request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strTedRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrTedRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strTedRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrTedReversals
+
+You can reverse a TED your institution received, fully or partially, using a StrTedReversal.
+The original operation is identified by its endToEndId:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strTedReversal.create([
+        new starkinfra.StrTedReversal({
+            amount: 150000,  // (R$ 1,500.00)
+            externalId: 'my-reversal-1',  // so we can block anything you send twice by mistake
+            endToEndId: 'STR20220101000000001',
+            reason: 'invalidAccount',
+            description: 'Wrong account',
+            tags: ['reversals']
+        })
+    ]);
+
+    for (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+**Note**: Instead of using StrTedReversal objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the TED reversal already exists: do not create it again with a new externalId. Call `starkinfra.strTedReversal.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrTedReversals
+
+You can query multiple TED reversals according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strTedReversal.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        endToEndIds: ['STR20220101000000001']
+    });
+
+    for await (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+### Get a StrTedReversal
+
+After its creation, information on a TED reversal may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversal = await starkinfra.strTedReversal.get('6280549418565632');
+
+    console.log(reversal);
+})();
+```
+
+### Query StrTedReversal logs
+
+You can query TED reversal logs to better understand their life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strTedReversal.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrTedReversal log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strTedReversal.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrInternalRequests
+
+You can move funds between your own treasury accounts at the BCB (electronic, settlement and instant) using a StrInternalRequest.
+The senderAccountType and receiverAccountType must be different. It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strInternalRequest.create([
+        new starkinfra.StrInternalRequest({
+            amount: 1000000,  // (R$ 10,000.00)
+            externalId: 'my-internal-1',  // so we can block anything you send twice by mistake
+            senderAccountType: 'settlement',
+            receiverAccountType: 'instant',
+            description: 'Fund instant account',
+            tags: ['treasury']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+**Note**: Instead of using StrInternalRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the internal request already exists: do not create it again with a new externalId. Call `starkinfra.strInternalRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrInternalRequests
+
+You can query multiple internal requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strInternalRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['treasury'],
+        endToEndIds: ['STR20220101000000003']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrInternalRequest
+
+After its creation, information on an internal request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strInternalRequest.get('4786893418053632');
+
+    console.log(request);
+})();
+```
+
+### Query StrInternalRequest logs
+
+You can query internal request logs to better understand internal request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strInternalRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrInternalRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strInternalRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrExternalRequests
+
+You can send funds from your settlement account to a client account held at another institution using a StrExternalRequest.
+The bankCode is the institution of the client account and must be registered at the BCB. It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strExternalRequest.create([
+        new starkinfra.StrExternalRequest({
+            amount: 500000,  // (R$ 5,000.00)
+            externalId: 'my-external-1',  // so we can block anything you send twice by mistake
+            bankCode: '341',
+            accountNumber: '12345-6',
+            branchCode: '0001',
+            accountType: 'checking',
+            name: 'Stark Bank S.A.',
+            taxId: '20.018.183/0001-80',
+            description: 'Treasury withdrawal',
+            tags: ['treasury']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+On returned entities, bankCode is your institution's ISPB and the destination is in receiverBankCode: never rebuild a request from a returned entity's bankCode.
+
+**Note**: Instead of using StrExternalRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the external request already exists: do not create it again with a new externalId. Call `starkinfra.strExternalRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrExternalRequests
+
+You can query multiple external requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strExternalRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['treasury'],
+        endToEndIds: ['STR20220101000000004']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrExternalRequest
+
+After its creation, information on an external request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strExternalRequest.get('6613931466260480');
+
+    console.log(request);
+})();
+```
+
+### Query StrExternalRequest logs
+
+You can query external request logs to better understand external request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strExternalRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrExternalRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strExternalRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrInstitutionRequests
+
+You can transfer funds from your settlement account directly to another participant, for an operational reason, using a StrInstitutionRequest.
+The bankCode is the receiving institution and must be registered at the BCB. It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strInstitutionRequest.create([
+        new starkinfra.StrInstitutionRequest({
+            amount: 2500000,  // (R$ 25,000.00)
+            externalId: 'my-institution-1',  // so we can block anything you send twice by mistake
+            bankCode: '341',
+            reason: 'settlementCorrection',
+            reconciliationId: 'adj-0001',
+            description: 'Settlement adjustment',
+            tags: ['settlement']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+On returned entities, bankCode is your institution's ISPB and the destination is in receiverBankCode: never rebuild a request from a returned entity's bankCode.
+
+**Note**: Instead of using StrInstitutionRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the institution request already exists: do not create it again with a new externalId. Call `starkinfra.strInstitutionRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrInstitutionRequests
+
+You can query multiple institution requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strInstitutionRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['settlement'],
+        endToEndIds: ['STR20220101000000005']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrInstitutionRequest
+
+After its creation, information on an institution request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strInstitutionRequest.get('5436617009618944');
+
+    console.log(request);
+})();
+```
+
+### Query StrInstitutionRequest logs
+
+You can query institution request logs to better understand institution request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strInstitutionRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrInstitutionRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strInstitutionRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrInstitutionReversals
+
+You can reverse an institution request your institution received, fully or partially, using a StrInstitutionReversal.
+The original operation is identified by its endToEndId:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strInstitutionReversal.create([
+        new starkinfra.StrInstitutionReversal({
+            amount: 150000,  // (R$ 1,500.00)
+            externalId: 'my-reversal-1',  // so we can block anything you send twice by mistake
+            endToEndId: 'STR20220101000000001',
+            reason: 'invalidAccount',
+            description: 'Wrong account',
+            tags: ['reversals']
+        })
+    ]);
+
+    for (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+**Note**: Instead of using StrInstitutionReversal objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the institution reversal already exists: do not create it again with a new externalId. Call `starkinfra.strInstitutionReversal.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrInstitutionReversals
+
+You can query multiple institution reversals according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversals = await starkinfra.strInstitutionReversal.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        endToEndIds: ['STR20220101000000001']
+    });
+
+    for await (let reversal of reversals) {
+        console.log(reversal);
+    }
+})();
+```
+
+### Get a StrInstitutionReversal
+
+After its creation, information on an institution reversal may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let reversal = await starkinfra.strInstitutionReversal.get('6280549418565632');
+
+    console.log(reversal);
+})();
+```
+
+### Query StrInstitutionReversal logs
+
+You can query institution reversal logs to better understand institution reversal life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strInstitutionReversal.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrInstitutionReversal log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strInstitutionReversal.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrJudicialRequests
+
+You can register a judicial deposit ordered by a court decision using a StrJudicialRequest.
+The receiverBankCode must be registered at the BCB. It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strJudicialRequest.create([
+        new starkinfra.StrJudicialRequest({
+            amount: 3200000,  // (R$ 32,000.00)
+            externalId: 'my-judicial-1',  // so we can block anything you send twice by mistake
+            reconciliationId: '0001234567890',
+            senderName: 'Jamie Lannister',
+            senderTaxId: '012.345.678-90',
+            receiverBankCode: '001',
+            senderAccountNumber: '76543-8',
+            senderBranchCode: '1234',
+            senderAccountType: 'checking',
+            description: 'Court order 0001234',
+            tags: ['court-order']
+        })
+    ]);
+
+    for (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+**Note**: Instead of using StrJudicialRequest objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the judicial request already exists: do not create it again with a new externalId. Call `starkinfra.strJudicialRequest.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrJudicialRequests
+
+You can query multiple judicial requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strJudicialRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['court-order'],
+        endToEndIds: ['STR20220101000000006']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrJudicialRequest
+
+After its creation, information on a judicial request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strJudicialRequest.get('4520103478542336');
+
+    console.log(request);
+})();
+```
+
+### Query StrJudicialRequest logs
+
+You can query judicial request logs to better understand judicial request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strJudicialRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrJudicialRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strJudicialRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create StrBacenPayments
+
+You can pay a charge the BCB issued to your institution using a StrBacenPayment.
+Identify the charge by the endToEndId of its StrBacenPaymentRequest, sent as originalEndToEndId.
+It is created with status 'created' and queued for delivery to STR:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payments = await starkinfra.strBacenPayment.create([
+        new starkinfra.StrBacenPayment({
+            amount: 12050,  // (R$ 120.50)
+            originalEndToEndId: 'SLB20220101000000007',
+            externalId: 'my-bacen-payment-1',  // so we can block anything you send twice by mistake
+            description: 'STR fee',
+            tags: ['fees']
+        })
+    ]);
+
+    for (let payment of payments) {
+        console.log(payment);
+    }
+})();
+```
+
+**Note**: Instead of using StrBacenPayment objects, you can also pass each element in plain object format
+
+**Note**: After an unknown error, repeat the call with the same externalId. A repeatedExternalId answer on a retry means the Bacen payment already exists: do not create it again with a new externalId. Call `starkinfra.strBacenPayment.query({externalIds: [...]})` with the batch's externalIds to see which were created, and resend only the missing ones, with their same externalIds.
+
+### Query StrBacenPayments
+
+You can query multiple Bacen payments according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payments = await starkinfra.strBacenPayment.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['success'],
+        tags: ['fees'],
+        endToEndIds: ['STR20220101000000008']
+    });
+
+    for await (let payment of payments) {
+        console.log(payment);
+    }
+})();
+```
+
+### Get a StrBacenPayment
+
+After its creation, information on a Bacen payment may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let payment = await starkinfra.strBacenPayment.get('6755684520968192');
+
+    console.log(payment);
+})();
+```
+
+### Query StrBacenPayment logs
+
+You can query Bacen payment logs to better understand Bacen payment life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strBacenPayment.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['success']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrBacenPayment log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strBacenPayment.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Query StrBacenPaymentRequests
+
+A StrBacenPaymentRequest is a charge the BCB issues to your institution. It is created by inbound STR messages, so it is read only.
+Pay it with a StrBacenPayment. You can query multiple Bacen payment requests according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let requests = await starkinfra.strBacenPaymentRequest.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['created'],
+        endToEndIds: ['SLB20220101000000007']
+    });
+
+    for await (let request of requests) {
+        console.log(request);
+    }
+})();
+```
+
+### Get a StrBacenPaymentRequest
+
+Information on a Bacen payment request may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let request = await starkinfra.strBacenPaymentRequest.get('5981626624917504');
+
+    console.log(request);
+})();
+```
+
+### Query StrBacenPaymentRequest logs
+
+You can query Bacen payment request logs to better understand Bacen payment request life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strBacenPaymentRequest.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['created']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrBacenPaymentRequest log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strBacenPaymentRequest.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Query StrBalances
+
+A StrBalance is the current balance of one of your treasury accounts at the BCB: settlement or electronic.
+It is read only, and the route is not paginated: it returns every account at once.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let balances = await starkinfra.strBalance.query();
+
+    for await (let balance of balances) {
+        console.log(balance);
+    }
+})();
+```
+
+### Query StrNotifications
+
+A StrNotification is an operational event STR publishes to your institution: session opening and closing,
+published balances, time grid updates, participant updates and general communications. It is read only.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let notifications = await starkinfra.strNotification.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        referenceDate: '2022-01-01',
+        types: ['strOpen']
+    });
+
+    for await (let notification of notifications) {
+        console.log(notification);
+    }
+})();
+```
+
+### Get a StrNotification
+
+Information on a notification may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let notification = await starkinfra.strNotification.get('4644337115725824');
+
+    console.log(notification);
+})();
+```
+
+### Create a StrStatement
+
+You can request the statement of one of your treasury accounts at the BCB over a time window.
+It is created with status 'created' and filled asynchronously as STR returns its chunks.
+The SDK validates nothing in the window and sends the statement as given. The API checks it: both ends must fall on the same movement date and not be in the future, and it refuses the request otherwise.
+In a StrStatement object, a Date is sent as UTC with milliseconds and the +00:00 offset ('2022-01-01T00:00:00.000+00:00').
+In a plain object, a Date goes through JSON with milliseconds and Z ('2022-01-01T00:00:00.000Z'), and a string is sent as given.
+The examples of the API reference use '2022-01-01T00:00:00+00:00'.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statement = await starkinfra.strStatement.create(
+        new starkinfra.StrStatement({
+            type: 'settlement',
+            after: '2022-01-01T00:00:00+00:00',
+            before: '2022-01-01T23:59:59+00:00'
+        })
+    );
+
+    console.log(statement);
+})();
+```
+
+**Note**: Instead of using a StrStatement object, you can also pass it in plain object format
+
+**Note**: StrStatement has no externalId: after a failure other than a 400, query the statements before creating again.
+
+### Query StrStatements
+
+You can query multiple statements you requested, most recent first.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statements = await starkinfra.strStatement.query({limit: 10});
+
+    for await (let statement of statements) {
+        console.log(statement);
+    }
+})();
+```
+
+### Get a StrStatement
+
+After its creation, information on a statement may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let statement = await starkinfra.strStatement.get('9902000000000001');
+
+    console.log(statement);
+})();
+```
+
+### Get a StrStatement CSV
+
+Once the statement is in status 'success', get all of its chunks concatenated into a single gzipped CSV attachment using its id.
+The SDK returns the Buffer exactly as received: gzip data, or plain CSV when the response came with `Content-Encoding: gzip`, which the SDK's HTTP client (axios) decodes.
+Check the first two bytes (`1f 8b`) before decompressing.
+A 400 or 404 whose JSON body carries an errors list arrives as an InputErrors (status 400 or 404); any other 400 or 404 body makes the Core throw without a status (a SyntaxError for a non-JSON body). A 500 arrives as an InternalServerError, and any other status or a network failure as the raw AxiosError.
+
+```javascript
+const starkinfra = require('starkinfra');
+const zlib = require('zlib');
+const fs = require('fs').promises;
+
+(async() => {
+    let content = await starkinfra.strStatement.csv('9902000000000001');
+    if (content[0] === 0x1f && content[1] === 0x8b) {
+        content = zlib.gunzipSync(content);
+    }
+    await fs.writeFile('statement.csv', content);
+})();
+```
+
+### Get a StrStatement chunk
+
+The statement must be in status 'success'. Its chunks are numbered from 1 up to its `chunkCount`.
+To get a single chunk, run:
+
+```javascript
+const starkinfra = require('starkinfra');
+const zlib = require('zlib');
+const fs = require('fs').promises;
+
+(async() => {
+    let content = await starkinfra.strStatement.chunk('9902000000000001', 1);
+    if (content[0] === 0x1f && content[1] === 0x8b) {
+        content = zlib.gunzipSync(content);
+    }
+    await fs.writeFile('statement-chunk-1.csv', content);
+})();
+```
+
+### Create a StrInternalRequestScheduler
+
+You can register at the BCB an automatic movement of funds between your treasury accounts.
+Each institution holds a single scheduler: the API rejects the creation if one already exists, or while another is still being registered.
+For each account, send either the percentage (a string between '0' and '100') or the amount in cents, never both, and at least one of the four.
+The SDK does not check these rules, the API does. It is created with status 'created' and changes only reflect on the stored object once the BCB confirms them:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.create(
+        new starkinfra.StrInternalRequestScheduler({
+            settlementPercentage: '80',
+            electronicAmount: 1000000  // (R$ 10000.00)
+        })
+    );
+
+    console.log(scheduler);
+})();
+```
+
+**Note**: Instead of using a StrInternalRequestScheduler object, you can also pass it in plain object format
+
+**Note**: There is no externalId. After a failure other than a 400, query the schedulers before creating again.
+
+### Query StrInternalRequestSchedulers
+
+You can query the schedulers registered for your institution.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let schedulers = await starkinfra.strInternalRequestScheduler.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['active']
+    });
+
+    for await (let scheduler of schedulers) {
+        console.log(scheduler);
+    }
+})();
+```
+
+### Get a StrInternalRequestScheduler
+
+After its creation, information on a scheduler may be retrieved by its id.
+The API refuses the request while the scheduler is 'created' or while an update is pending. Follow it through the query function and the logs meanwhile.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.get('5629499534213120');
+
+    console.log(scheduler);
+})();
+```
+
+### Update a StrInternalRequestScheduler
+
+You can change the configuration of a scheduler by its id.
+The update replaces the whole configuration of both accounts: send every field you want to keep.
+The same exclusivity applies as on creation: for each account, either the percentage or the amount, never both.
+The API refuses the update while the scheduler is 'created' or while a previous update is still pending.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let scheduler = await starkinfra.strInternalRequestScheduler.update('5629499534213120', {
+        settlementPercentage: '50',
+        electronicAmount: 1000000  // (R$ 10000.00)
+    });
+
+    console.log(scheduler);
+})();
+```
+
+**Note**: Any field you omit is removed from the scheduler, it is not merged with the current configuration. Passing null or undefined is the same as omitting the field. A scheduler read from the API returns the unused side as '' and 0: pass only the value in use for each account, never both. Calling update with no field sends an empty body: by the documented rule it would remove the configuration of both accounts, but how the API handles an update with no field is not confirmed yet, so always send the configuration you want to keep.
+
+**Note**: There is no externalId. After a failure other than a 400, before calling again, look for an 'updating' log of this scheduler (`log.query` with `schedulerIds`) created after your call and whose snapshot carries the configuration you sent: an older 'updating' log does not confirm your call. A refusal because an update is pending (`error.status === 400`, compare `error.errors[].code`) can mean your earlier call was accepted.
+
+**Note**: The update takes effect only after the BCB confirms it. Follow it through the logs.
+
+### Query StrInternalRequestScheduler logs
+
+You can query scheduler logs to better understand scheduler life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.strInternalRequestScheduler.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['active'],
+        schedulerIds: ['5629499534213120']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a StrInternalRequestScheduler log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.strInternalRequestScheduler.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Create BacenUserPermissionHolmes
+
+You can ask the BCB which permissions one or more tax ids hold.
+Each query is created with status 'created' and resolved asynchronously; the answer lands in status, result and permissions:
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let holmes = await starkinfra.bacenUserPermissionHolmes.create([
+        new starkinfra.BacenUserPermissionHolmes({
+            taxId: '012.345.678-90',
+            tags: ['onboarding-check-0001']
+        })
+    ]);
+
+    for (let sherlock of holmes) {
+        console.log(sherlock);
+    }
+})();
+```
+
+**Note**: Instead of using BacenUserPermissionHolmes objects, you can also pass each element in plain object format
+
+**Note**: There is no externalId. After a failure other than a 400, the answer may have been lost: send a tag unique to the call and query by it before calling again.
+
+### Query BacenUserPermissionHolmes
+
+You can query multiple permission queries according to filters.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let holmes = await starkinfra.bacenUserPermissionHolmes.query({
+        limit: 10,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        status: ['solved'],
+        tags: ['onboarding-check-0001']
+    });
+
+    for await (let sherlock of holmes) {
+        console.log(sherlock);
+    }
+})();
+```
+
+### Get a BacenUserPermissionHolmes
+
+After its creation, information on a permission query may be retrieved by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let sherlock = await starkinfra.bacenUserPermissionHolmes.get('5203062548709376');
+
+    console.log(sherlock);
+})();
+```
+
+### Query BacenUserPermissionHolmes logs
+
+You can query permission query logs to better understand their life cycles.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let logs = await starkinfra.bacenUserPermissionHolmes.log.query({
+        limit: 50,
+        after: '2022-01-01',
+        before: '2022-01-02',
+        types: ['solved'],
+        holmesIds: ['5203062548709376']
+    });
+
+    for await (let log of logs) {
+        console.log(log);
+    }
+})();
+```
+
+### Get a BacenUserPermissionHolmes log
+
+You can also get a specific log by its id.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let log = await starkinfra.bacenUserPermissionHolmes.log.get('5718398139318272');
+
+    console.log(log);
+})();
+```
+
+### Query StrInstitutions
+
+A StrInstitution is an institution registered as an STR participant at the BCB. It is read only.
+The route is not paginated: one call returns the matching institutions up to limit. Without limit, the API's default applies, so pass limit (up to 10000) to get the whole list.
+The list is refreshed periodically, so it is eventually consistent with the BCB.
+
+```javascript
+const starkinfra = require('starkinfra');
+
+(async() => {
+    let institutions = await starkinfra.strInstitution.query({
+        limit: 5000,
+        codes: ['341', '237'],
+        search: 'itau'
+    });
+
+    for await (let institution of institutions) {
+        console.log(institution);
+    }
 })();
 ```
 
