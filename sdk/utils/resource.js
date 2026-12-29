@@ -1,12 +1,4 @@
-const SubResource = require('./subResource.js').SubResource
+const Resource = require('starkcore').Resource;
 
-
-class Resource extends SubResource {
-
-    constructor(id) {
-        super()
-        this.id = id ? id.toString() : null;
-    }
-}
 
 exports.Resource = Resource;
