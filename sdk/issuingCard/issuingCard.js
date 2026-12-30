@@ -27,6 +27,7 @@ class IssuingCard extends Resource {
      * @param city [string, default sub-issuer city]: cardholder address city. ex: 'Rio de Janeiro'
      * @param stateCode [string, default sub-issuer state code]: cardholder address state. ex: 'GO'
      * @param zipCode [string, default sub-issuer zip code]: cardholder address zip code. ex: '01311-200'
+     * @param expiration [string, default null]: card expiration month, in the 'YYYY-MM' format. ex: '2029-07'. It must be between 12 and 120 months ahead of the current month (both limits included), counted in Brasilia time (America/Sao_Paulo). The card expires at the last instant of the informed month, for both virtual and physical cards. If null, the card gets a generated expiration (virtual cards) or the one defined at embossing (physical cards). Physical cards: if the informed expiration is later than the maximum allowed by the embossing provider's certificate, it is reduced to the last month that fits in the certificate. The applied value is returned with expand=['expiration']. Invalid values are rejected by the API with an 'invalidExpiration' error.
      * 
      * Attributes (return-only):
      * @param id [string]: unique id returned when IssuingCard is created. ex: '5656565656565656'
@@ -36,7 +37,7 @@ class IssuingCard extends Resource {
      * @param isPinDefined [boolean]: [EXPANDABLE] whether the card has a PIN defined. Returned only when "expand=isPinDefined" is informed in the request
      * @param number [string]: [EXPANDABLE] masked card number. ex: '1234 5678 1234 5678'
      * @param securityCode [string]: [EXPANDABLE] masked card verification value (cvv). Expand to unmask the value. ex: '123'.
-     * @param expiration [string]: [EXPANDABLE] masked card expiration datetime. ex: '2020-03-10 10:30:00.000'
+     * @param expiration [string]: [EXPANDABLE] masked card expiration datetime. ex: '2020-03-10 10:30:00.000'. Returned as a datetime string, while the value sent on creation is kept as given.
      * @param created [string]: creation datetime for the IssuingCard. ex: '2020-03-10 10:30:00.000'
      * @param updated [string]: latest update datetime for the IssuingCard. ex: '2020-03-10 10:30:00.000'
      *
