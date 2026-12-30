@@ -37,7 +37,7 @@ class IssuingCard extends Resource {
      * @param isPinDefined [boolean]: [EXPANDABLE] whether the card has a PIN defined. Returned only when "expand=isPinDefined" is informed in the request
      * @param number [string]: [EXPANDABLE] masked card number. ex: '1234 5678 1234 5678'
      * @param securityCode [string]: [EXPANDABLE] masked card verification value (cvv). Expand to unmask the value. ex: '123'.
-     * @param expiration [string]: [EXPANDABLE] masked card expiration datetime. ex: '2020-03-10 10:30:00.000'. Returned as a datetime string, while the value sent on creation is kept as given.
+     * @param expiration [string]: [EXPANDABLE] masked card expiration datetime. ex: '2020-03-10 10:30:00.000'. Returned as a datetime string, unlike the 'YYYY-MM' month sent on creation.
      * @param created [string]: creation datetime for the IssuingCard. ex: '2020-03-10 10:30:00.000'
      * @param updated [string]: latest update datetime for the IssuingCard. ex: '2020-03-10 10:30:00.000'
      *
