@@ -338,3 +338,57 @@ describe('TestIssuingCardUpdateMulti', function () {
         await rejects(starkinfra.issuingCard.updateMulti([{ id: cards[0].id, displayName: 'Name' }]), 'invalidJson');
     });
 });
+
+
+// The API counts the 12 to 120 month window from the current month in Brasilia time.
+function monthsAhead(months) {
+    let [year, month] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' })
+        .format(new Date()).split('-').map(Number);
+    let total = year * 12 + month - 1 + months;
+    return String(Math.floor(total / 12)).padStart(4, '0') + '-' + String(total % 12 + 1).padStart(2, '0');
+}
+
+describe('TestIssuingCardExpiration', function () {
+    this.timeout(30000);
+    let product;
+    let holder;
+
+    // A holder can only be linked to a product of its own type, and the sandbox product ids differ per Project.
+    before(async function () {
+        product = await firstProduct();
+        holder = await findExistingHolderForProduct(product);
+        if (!holder) {
+            this.skip();
+        }
+    });
+
+    function cardWithExpiration(expiration) {
+        return new starkinfra.IssuingCard({
+            holderName: holder.name,
+            holderTaxId: holder.taxId,
+            holderExternalId: holder.externalId,
+            productId: product.id,
+            type: 'virtual',
+            expiration: expiration,
+            tags: ['sdk-test'],
+        });
+    }
+
+    it('test_success', async () => {
+        let expiration = monthsAhead(24);
+        let cards = await starkinfra.issuingCard.create([cardWithExpiration(expiration)], { expand: ['expiration'] });
+        try {
+            // The card expires at the last instant of the informed month
+            assert.ok(String(cards[0].expiration).startsWith(expiration), 'unexpected expiration ' + cards[0].expiration);
+        } finally {
+            await cancelAll(cards);
+        }
+    });
+
+    it('test_api_rejects_invalid_expirations', async () => {
+        // Format, month range and the 12 to 120 month window are all validated by the API
+        for (let expiration of ['07/29', '2029/07', '2029-13', '2029-00', monthsAhead(11), monthsAhead(121), 202907]) {
+            await rejects(starkinfra.issuingCard.create([cardWithExpiration(expiration)]), 'invalidExpiration');
+        }
+    });
+});
